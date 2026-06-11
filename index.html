@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b1220">
+<meta name="description" content="儿童护眼屏保：护眼操、远眺训练、20-20-20休息提醒、暖色滤镜">
+<title>护眼小卫士</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    height:100%; overflow:hidden;
+    background:#0b1220; color:#e8eef7;
+    font-family:-apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    user-select:none; -webkit-user-select:none; touch-action:manipulation;
+  }
+  /* ---------- 背景萤火虫画布 ---------- */
+  #bg { position:fixed; inset:0; z-index:0; }
+
+  /* ---------- 滤镜层（永远在最上层，不挡触摸） ---------- */
+  #filter-warm {
+    position:fixed; inset:0; z-index:9998; pointer-events:none;
+    background:#ff9329; mix-blend-mode:multiply; opacity:0;
+    transition:opacity .6s;
+  }
+  #filter-dim {
+    position:fixed; inset:0; z-index:9999; pointer-events:none;
+    background:#000; opacity:0; transition:opacity .6s;
+  }
+
+  /* ---------- 屏幕切换 ---------- */
+  .screen {
+    position:fixed; inset:0; z-index:1; display:none;
+    flex-direction:column; align-items:center;
+    padding:calc(env(safe-area-inset-top, 0px) + 16px) 20px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  }
+  .screen.active { display:flex; }
+
+  /* ---------- 主页 ---------- */
+  #home { justify-content:space-between; }
+  #clock { font-size:clamp(56px, 16vw, 96px); font-weight:200; letter-spacing:2px; margin-top:4vh; }
+  #date  { opacity:.65; font-size:15px; margin-top:4px; }
+  #tip {
+    margin:12px 0; padding:10px 18px; max-width:520px; text-align:center;
+    font-size:14px; line-height:1.6; color:#bfe3c8;
+    background:rgba(120,220,150,.08); border:1px solid rgba(120,220,150,.18);
+    border-radius:14px; transition:opacity .8s;
+  }
+  #cards {
+    display:grid; grid-template-columns:1fr 1fr; gap:14px;
+    width:100%; max-width:520px;
+  }
+  .card {
+    border:none; border-radius:20px; padding:20px 12px;
+    background:rgba(255,255,255,.06); color:#e8eef7;
+    border:1px solid rgba(255,255,255,.08);
+    font-size:16px; line-height:1.5; text-align:center; cursor:pointer;
+    transition:transform .15s, background .15s;
+  }
+  .card:active { transform:scale(.96); background:rgba(255,255,255,.12); }
+  .card .ico { font-size:34px; display:block; margin-bottom:8px; }
+  .card .sub { display:block; font-size:12px; opacity:.55; margin-top:2px; }
+  #toolbar { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; justify-content:center; }
+  .pill {
+    border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.05);
+    color:#cdd8e6; border-radius:999px; padding:8px 16px; font-size:13px; cursor:pointer;
+  }
+  .pill.on { background:rgba(120,220,150,.18); border-color:rgba(120,220,150,.4); color:#bfe3c8; }
+
+  /* ---------- 护眼操 ---------- */
+  #exercise { background:linear-gradient(180deg, #0a1626 0%, #0c2230 100%); justify-content:flex-start; }
+  .ex-head { width:100%; max-width:560px; display:flex; align-items:center; justify-content:space-between; }
+  .ex-step { font-size:14px; opacity:.6; }
+  .btn-close {
+    width:42px; height:42px; border-radius:50%; border:1px solid rgba(255,255,255,.2);
+    background:rgba(255,255,255,.07); color:#fff; font-size:18px; cursor:pointer;
+  }
+  #ex-name { font-size:24px; font-weight:600; margin-top:18px; }
+  #ex-text { font-size:16px; opacity:.75; margin-top:8px; text-align:center; max-width:480px; line-height:1.7; }
+  #ex-stage { position:relative; flex:1; width:100%; max-width:720px; }
+  #ball {
+    position:absolute; left:50%; top:50%;
+    width:min(13vmin, 76px); height:min(13vmin, 76px); border-radius:50%;
+    background:radial-gradient(circle at 35% 35%, #d8ffe6, #4cd98a 55%, #1d8a52);
+    box-shadow:0 0 36px rgba(90,230,150,.55), 0 0 90px rgba(90,230,150,.25);
+    transform:translate(-50%,-50%);
+  }
+  #ex-bar-wrap { width:100%; max-width:560px; height:6px; border-radius:3px; background:rgba(255,255,255,.1); margin-bottom:6px; }
+  #ex-bar { height:100%; width:0%; border-radius:3px; background:#4cd98a; transition:width .3s linear; }
+
+  /* ---------- 远眺 ---------- */
+  #gaze { background:linear-gradient(180deg, #8ec9e8 0%, #cfe8d8 55%, #9fd3a8 100%); color:#1c3a2a; justify-content:flex-start; }
+  #gaze .ex-head .btn-close { border-color:rgba(0,0,0,.2); background:rgba(255,255,255,.4); color:#1c3a2a; }
+  #gaze-scene { width:100%; max-width:720px; flex:1; display:flex; align-items:center; }
+  #gaze-scene svg { width:100%; height:auto; }
+  #gaze-count { font-size:clamp(64px, 18vw, 110px); font-weight:200; line-height:1; }
+  #gaze-text { font-size:17px; margin:10px 0 24px; text-align:center; line-height:1.7; max-width:460px; }
+
+  /* ---------- 屏保模式 ---------- */
+  #saver { justify-content:center; cursor:pointer; }
+  #saver-clock { font-size:clamp(72px, 20vw, 140px); font-weight:100; letter-spacing:4px; opacity:.85; }
+  #saver-hint { position:absolute; bottom:calc(env(safe-area-inset-bottom, 0px) + 24px); font-size:12px; opacity:.3; }
+
+  /* ---------- 设置面板 ---------- */
+  #settings {
+    position:fixed; left:0; right:0; bottom:0; z-index:100;
+    background:#121c2e; border-radius:24px 24px 0 0;
+    padding:22px 24px calc(env(safe-area-inset-bottom, 0px) + 26px);
+    transform:translateY(105%); transition:transform .3s ease;
+    max-height:82vh; overflow-y:auto; box-shadow:0 -10px 40px rgba(0,0,0,.5);
+  }
+  #settings.open { transform:translateY(0); }
+  #settings h2 { font-size:18px; margin-bottom:18px; }
+  .set-row { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .set-row label { font-size:15px; flex-shrink:0; }
+  .set-row input[type=range] { flex:1; accent-color:#4cd98a; height:28px; }
+  .set-row select {
+    background:#1c2a42; color:#e8eef7; border:1px solid rgba(255,255,255,.15);
+    border-radius:10px; padding:8px 12px; font-size:15px;
+  }
+  .switch { position:relative; width:52px; height:30px; flex-shrink:0; }
+  .switch input { opacity:0; width:0; height:0; }
+  .switch span {
+    position:absolute; inset:0; border-radius:999px; background:#2a3950; transition:.2s; cursor:pointer;
+  }
+  .switch span::before {
+    content:""; position:absolute; left:3px; top:3px; width:24px; height:24px;
+    border-radius:50%; background:#fff; transition:.2s;
+  }
+  .switch input:checked + span { background:#3ba56b; }
+  .switch input:checked + span::before { transform:translateX(22px); }
+  .set-note { font-size:12.5px; line-height:1.7; opacity:.55; margin-top:6px; }
+  #settings-mask { position:fixed; inset:0; z-index:99; background:rgba(0,0,0,.45); display:none; }
+  #settings-mask.open { display:block; }
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+<div id="filter-warm"></div>
+<div id="filter-dim"></div>
+
+<!-- ============ 主页 ============ -->
+<div id="home" class="screen active">
+  <div style="text-align:center">
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+  </div>
+  <div id="tip"></div>
+  <div id="cards">
+    <button class="card" id="btn-exercise"><span class="ico">👀</span>护眼操<span class="sub">跟着小球动一动 · 约2分半</span></button>
+    <button class="card" id="btn-gaze"><span class="ico">🏔️</span>远眺放松<span class="sub">看远处 60 秒</span></button>
+    <button class="card" id="btn-timer"><span class="ico">⏰</span><span id="timer-label">20-20-20 提醒</span><span class="sub" id="timer-sub">点按开启定时休息</span></button>
+    <button class="card" id="btn-saver"><span class="ico">🌙</span>屏保模式<span class="sub">暗光时钟 · 轻点退出</span></button>
+  </div>
+  <div id="toolbar">
+    <button class="pill" id="btn-full">⛶ 全屏</button>
+    <button class="pill" id="btn-wake">☀️ 屏幕常亮</button>
+    <button class="pill" id="btn-settings">⚙️ 设置</button>
+  </div>
+</div>
+
+<!-- ============ 护眼操 ============ -->
+<div id="exercise" class="screen">
+  <div class="ex-head">
+    <span class="ex-step" id="ex-step">第 1 步 / 共 9 步</span>
+    <button class="btn-close" id="ex-close">✕</button>
+  </div>
+  <div id="ex-name"></div>
+  <div id="ex-text"></div>
+  <div id="ex-stage"><div id="ball"></div></div>
+  <div id="ex-bar-wrap"><div id="ex-bar"></div></div>
+</div>
+
+<!-- ============ 远眺 ============ -->
+<div id="gaze" class="screen">
+  <div class="ex-head">
+    <span></span>
+    <button class="btn-close" id="gaze-close">✕</button>
+  </div>
+  <div id="gaze-scene">
+    <svg viewBox="0 0 100 52" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <circle cx="76" cy="13" r="6.5" fill="#ffd97a" opacity="0.95"/>
+      <circle cx="76" cy="13" r="10" fill="#ffd97a" opacity="0.25"/>
+      <path d="M0 40 L20 16 L34 32 L46 20 L62 40 Z" fill="#4f7d63" opacity="0.85"/>
+      <path d="M30 42 L55 14 L72 30 L84 22 L100 42 Z" fill="#39604c" opacity="0.95"/>
+      <path d="M0 52 L0 42 Q30 35 55 42 T100 41 L100 52 Z" fill="#2c4f3c"/>
+      <path d="M22 10 q2 -2 4 0 M28 12 q2 -2 4 0" stroke="#5a7d6e" stroke-width="0.7" fill="none" stroke-linecap="round"/>
+    </svg>
+  </div>
+  <div id="gaze-count">60</div>
+  <div id="gaze-text">放下设备，看向窗外最远的地方<br>让眼睛里的小肌肉放松下来～</div>
+</div>
+
+<!-- ============ 屏保模式 ============ -->
+<div id="saver" class="screen">
+  <div id="saver-clock">--:--</div>
+  <div id="saver-hint">轻点屏幕退出屏保</div>
+</div>
+
+<!-- ============ 设置 ============ -->
+<div id="settings-mask"></div>
+<div id="settings">
+  <h2>⚙️ 护眼设置</h2>
+  <div class="set-row">
+    <label>🔅 降低亮度</label>
+    <input type="range" id="set-dim" min="0" max="100" value="0">
+  </div>
+  <div class="set-row">
+    <label>🌅 暖色护眼</label>
+    <input type="range" id="set-warm" min="0" max="100" value="25">
+  </div>
+  <div class="set-row">
+    <label>🌙 晚上自动加深暖色<br><span class="set-note">18:00–次日7:00 自动更暖更柔和</span></label>
+    <span class="switch"><input type="checkbox" id="set-night" checked><span></span></span>
+  </div>
+  <div class="set-row">
+    <label>🔊 语音引导</label>
+    <span class="switch"><input type="checkbox" id="set-voice" checked><span></span></span>
+  </div>
+  <div class="set-row">
+    <label>⏰ 休息提醒间隔</label>
+    <select id="set-interval">
+      <option value="15">15 分钟</option>
+      <option value="20" selected>20 分钟</option>
+      <option value="30">30 分钟</option>
+    </select>
+  </div>
+  <p class="set-note">
+    小提示：网页无法直接调整系统亮度，这里的滤镜是叠加在本页面上的。建议同时打开系统自带的护眼功能（iPad/iPhone：夜览模式；安卓：护眼模式）。<br>
+    保护视力最有效的方法：每天户外活动 2 小时、看屏幕 20 分钟远眺 20 秒、眼睛离屏幕 50 厘米以上。
+  </p>
+</div>
+
+<script>
+"use strict";
+
+/* ================= 设置存取 ================= */
+const DEFAULTS = { dim: 0, warm: 25, night: true, voice: true, interval: 20 };
+let S = { ...DEFAULTS };
+try {
+  const saved = JSON.parse(localStorage.getItem("eyecare-settings") || "{}");
+  S = { ...DEFAULTS, ...saved };
+} catch (e) {}
+function saveSettings() {
+  try { localStorage.setItem("eyecare-settings", JSON.stringify(S)); } catch (e) {}
+}
+
+const $ = (id) => document.getElementById(id);
+
+/* ================= 屏幕切换 ================= */
+const SCREENS = ["home", "exercise", "gaze", "saver"];
+let cur = "home";
+function show(id) {
+  SCREENS.forEach((k) => $(k).classList.toggle("active", k === id));
+  cur = id;
+}
+
+/* ================= 滤镜层 ================= */
+function applyFilters() {
+  let warm = S.warm;
+  if (S.night) {
+    const h = new Date().getHours();
+    if (h >= 18 || h < 7) warm = Math.min(100, warm + 35);
+  }
+  $("filter-warm").style.opacity = (warm / 100) * 0.45;
+  let dim = S.dim / 100 * 0.7;
+  if (cur === "saver") dim = Math.max(dim, 0.45);
+  $("filter-dim").style.opacity = dim;
+}
+setInterval(applyFilters, 60000);
+
+/* ================= 时钟与日期 ================= */
+const WEEK = ["日", "一", "二", "三", "四", "五", "六"];
+function pad(n) { return n < 10 ? "0" + n : "" + n; }
+function tickClock() {
+  const d = new Date();
+  const t = pad(d.getHours()) + ":" + pad(d.getMinutes());
+  $("clock").textContent = t;
+  $("saver-clock").textContent = t;
+  $("date").textContent = `${d.getMonth() + 1}月${d.getDate()}日 星期${WEEK[d.getDay()]}`;
+}
+tickClock();
+setInterval(tickClock, 5000);
+
+/* ================= 护眼小知识 ================= */
+const TIPS = [
+  "🌳 每天户外活动 2 小时，是预防近视最有效的办法",
+  "👀 看屏幕 20 分钟，就远眺 6 米外 20 秒",
+  "📏 眼睛离屏幕至少 50 厘米，离书本一尺远",
+  "💡 屏幕亮度要和房间亮度差不多，别摸黑看屏幕",
+  "😌 记得多眨眼，眼睛才不会干干的",
+  "🌅 晚上看屏幕，打开暖色模式更舒服",
+  "🛏️ 睡前 1 小时尽量不看电子屏幕，睡得更香",
+  "✍️ 写字姿势：一拳、一尺、一寸",
+];
+let tipIdx = Math.floor(Math.random() * TIPS.length);
+function rotateTip() {
+  const el = $("tip");
+  el.style.opacity = 0;
+  setTimeout(() => {
+    tipIdx = (tipIdx + 1) % TIPS.length;
+    el.textContent = TIPS[tipIdx];
+    el.style.opacity = 1;
+  }, 800);
+}
+$("tip").textContent = TIPS[tipIdx];
+setInterval(rotateTip, 20000);
+
+/* ================= 声音：语音 + 提示音 ================= */
+function speak(text) {
+  if (!S.voice || !("speechSynthesis" in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "zh-CN";
+    u.rate = 0.95;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+let audioCtx = null;
+function chime(freq = 660, dur = 0.5) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(audioCtx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur);
+  } catch (e) {}
+}
+function chimeDone() { chime(660, 0.4); setTimeout(() => chime(880, 0.6), 180); }
+
+/* ================= 背景萤火虫 ================= */
+const bg = $("bg"), bctx = bg.getContext("2d");
+let flies = [];
+function resizeBg() {
+  bg.width = innerWidth * devicePixelRatio;
+  bg.height = innerHeight * devicePixelRatio;
+  bctx.scale(devicePixelRatio, devicePixelRatio);
+  flies = Array.from({ length: 26 }, () => ({
+    x: Math.random() * innerWidth,
+    y: Math.random() * innerHeight,
+    r: 1 + Math.random() * 2.2,
+    a: Math.random() * Math.PI * 2,
+    sp: 0.08 + Math.random() * 0.18,
+    ph: Math.random() * Math.PI * 2,
+  }));
+}
+addEventListener("resize", resizeBg);
+resizeBg();
+function drawBg(now) {
+  bctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  const grad = bctx.createLinearGradient(0, 0, 0, innerHeight);
+  grad.addColorStop(0, "#0b1220");
+  grad.addColorStop(1, "#0e1e2a");
+  bctx.fillStyle = grad;
+  bctx.fillRect(0, 0, innerWidth, innerHeight);
+  for (const f of flies) {
+    f.a += (Math.random() - 0.5) * 0.08;
+    f.x += Math.cos(f.a) * f.sp;
+    f.y += Math.sin(f.a) * f.sp;
+    if (f.x < -10) f.x = innerWidth + 10;
+    if (f.x > innerWidth + 10) f.x = -10;
+    if (f.y < -10) f.y = innerHeight + 10;
+    if (f.y > innerHeight + 10) f.y = -10;
+    const glow = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(now / 1400 + f.ph));
+    bctx.beginPath();
+    bctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+    bctx.fillStyle = `rgba(150, 230, 180, ${glow})`;
+    bctx.shadowColor = "rgba(150,230,180,.8)";
+    bctx.shadowBlur = 8;
+    bctx.fill();
+    bctx.shadowBlur = 0;
+  }
+  requestAnimationFrame(drawBg);
+}
+requestAnimationFrame(drawBg);
+
+/* ================= 护眼操 ================= */
+const STEPS = [
+  { name: "准备", text: "坐正身体，眼睛离屏幕 50 厘米以上，头保持不动哦", dur: 6, mode: "idle" },
+  { name: "眨眼放松", text: "小球亮起来就轻轻眨一下眼睛", dur: 16, mode: "blink" },
+  { name: "左右运动", text: "头不动，眼睛跟着小球慢慢左右移动", dur: 20, mode: "h" },
+  { name: "上下运动", text: "头不动，眼睛跟着小球慢慢上下移动", dur: 20, mode: "v" },
+  { name: "顺时针画圈", text: "眼睛跟着小球，慢慢转一个大圆圈", dur: 16, mode: "cw" },
+  { name: "逆时针画圈", text: "换个方向，继续跟着小球转圈", dur: 16, mode: "ccw" },
+  { name: "8 字运动", text: "眼睛跟着小球，画一个躺着的 8 字", dur: 20, mode: "fig8" },
+  { name: "远近调节", text: "小球变大时看屏幕，变小时抬头看远处", dur: 20, mode: "zoom" },
+  { name: "闭眼休息", text: "轻轻闭上眼睛，跟着圆圈慢慢吸气、呼气", dur: 16, mode: "rest" },
+];
+const ex = { running: false, idx: 0, stepStart: 0, raf: 0 };
+
+function startExercise() {
+  show("exercise");
+  ex.running = true;
+  ex.idx = -1;
+  nextStep();
+  ex.raf = requestAnimationFrame(exTick);
+}
+function nextStep() {
+  ex.idx++;
+  if (ex.idx >= STEPS.length) { endExercise(true); return; }
+  const s = STEPS[ex.idx];
+  ex.stepStart = performance.now();
+  $("ex-step").textContent = `第 ${ex.idx + 1} 步 / 共 ${STEPS.length} 步`;
+  $("ex-name").textContent = s.name;
+  $("ex-text").textContent = s.text;
+  if (ex.idx > 0) chime(520, 0.35);
+  speak(s.name + "。" + s.text);
+}
+function endExercise(done) {
+  ex.running = false;
+  cancelAnimationFrame(ex.raf);
+  if ("speechSynthesis" in window) try { speechSynthesis.cancel(); } catch (e) {}
+  show("home");
+  if (done) {
+    chimeDone();
+    speak("护眼操做完啦，你真棒！记得多到户外玩耍哦。");
+  }
+}
+function exTick(now) {
+  if (!ex.running) return;
+  const s = STEPS[ex.idx];
+  const el = (now - ex.stepStart) / 1000;
+  if (el >= s.dur) { nextStep(); ex.raf = requestAnimationFrame(exTick); return; }
+  $("ex-bar").style.width = (el / s.dur * 100).toFixed(1) + "%";
+  const ball = $("ball");
+  let x = 50, y = 50, sc = 1, op = 1;
+  const TAU = Math.PI * 2;
+  switch (s.mode) {
+    case "idle":
+      sc = 1 + 0.06 * Math.sin(TAU * el / 3);
+      break;
+    case "blink": {
+      const p = 0.5 + 0.5 * Math.sin(TAU * el / 2 - Math.PI / 2);
+      sc = 0.5 + 0.7 * p;
+      op = 0.35 + 0.65 * p;
+      break;
+    }
+    case "h": x = 50 + 38 * Math.sin(TAU * el / 5); break;
+    case "v": y = 50 + 34 * Math.sin(TAU * el / 5); break;
+    case "cw":
+      x = 50 + 34 * Math.cos(TAU * el / 7);
+      y = 50 + 32 * Math.sin(TAU * el / 7);
+      break;
+    case "ccw":
+      x = 50 + 34 * Math.cos(-TAU * el / 7);
+      y = 50 + 32 * Math.sin(-TAU * el / 7);
+      break;
+    case "fig8":
+      x = 50 + 37 * Math.sin(TAU * el / 9);
+      y = 50 + 26 * Math.sin(2 * TAU * el / 9);
+      break;
+    case "zoom":
+      sc = 1.25 + 0.85 * Math.sin(TAU * el / 6);
+      break;
+    case "rest": {
+      const breathe = Math.sin(TAU * el / 8 - Math.PI / 2);
+      sc = 1.3 + 0.6 * breathe;
+      op = 0.8;
+      $("ex-text").textContent = Math.cos(TAU * el / 8 - Math.PI / 2) >= 0 ? "慢慢吸气……" : "慢慢呼气……";
+      break;
+    }
+  }
+  ball.style.left = x + "%";
+  ball.style.top = y + "%";
+  ball.style.transform = `translate(-50%,-50%) scale(${sc.toFixed(3)})`;
+  ball.style.opacity = op;
+  ex.raf = requestAnimationFrame(exTick);
+}
+$("btn-exercise").addEventListener("click", startExercise);
+$("ex-close").addEventListener("click", () => endExercise(false));
+
+/* ================= 远眺 ================= */
+const gaze = { timer: 0, fromBreak: false };
+function startGaze(seconds, fromBreak) {
+  gaze.fromBreak = !!fromBreak;
+  show("gaze");
+  let left = seconds;
+  $("gaze-count").textContent = left;
+  $("gaze-text").innerHTML = fromBreak
+    ? "休息时间到啦！放下设备<br>看向窗外最远的地方～"
+    : "放下设备，看向窗外最远的地方<br>让眼睛里的小肌肉放松下来～";
+  chime(784, 0.5);
+  speak(fromBreak ? "休息时间到啦，看看远处吧。" : "一起来远眺吧，看向最远的地方。");
+  clearInterval(gaze.timer);
+  gaze.timer = setInterval(() => {
+    left--;
+    $("gaze-count").textContent = Math.max(0, left);
+    if (left <= 0) finishGaze(true);
+  }, 1000);
+}
+function finishGaze(done) {
+  clearInterval(gaze.timer);
+  if (done) { chimeDone(); speak("真棒！眼睛舒服多啦。"); }
+  if (gaze.fromBreak && breakTimer.on) armBreak();
+  show("home");
+}
+$("btn-gaze").addEventListener("click", () => startGaze(60, false));
+$("gaze-close").addEventListener("click", () => finishGaze(false));
+
+/* ================= 20-20-20 提醒 ================= */
+const breakTimer = { on: false, end: 0, iv: 0 };
+function armBreak() {
+  breakTimer.end = Date.now() + S.interval * 60000;
+}
+function fmt(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return pad(Math.floor(s / 60)) + ":" + pad(s % 60);
+}
+function breakTick() {
+  if (!breakTimer.on) return;
+  const left = breakTimer.end - Date.now();
+  $("timer-sub").textContent = "还有 " + fmt(left) + " 休息 · 点按关闭";
+  if (left <= 0) {
+    if (cur === "home" || cur === "saver") {
+      startGaze(20, true);
+    } else {
+      breakTimer.end = Date.now() + 60000; // 正在做别的练习，1分钟后再提醒
+    }
+  }
+}
+function toggleBreak() {
+  breakTimer.on = !breakTimer.on;
+  const card = $("btn-timer");
+  if (breakTimer.on) {
+    armBreak();
+    breakTimer.iv = setInterval(breakTick, 1000);
+    $("timer-label").textContent = "休息提醒已开启";
+    card.style.borderColor = "rgba(120,220,150,.5)";
+    speak(`好的，每${S.interval}分钟提醒你休息一次。`);
+    breakTick();
+  } else {
+    clearInterval(breakTimer.iv);
+    $("timer-label").textContent = "20-20-20 提醒";
+    $("timer-sub").textContent = "点按开启定时休息";
+    card.style.borderColor = "rgba(255,255,255,.08)";
+  }
+}
+$("btn-timer").addEventListener("click", toggleBreak);
+
+/* ================= 屏保模式 ================= */
+$("btn-saver").addEventListener("click", () => { show("saver"); applyFilters(); });
+$("saver").addEventListener("click", () => { show("home"); applyFilters(); });
+
+/* ================= 全屏 & 常亮 ================= */
+$("btn-full").addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch (e) {
+    alert("此浏览器不支持网页全屏。iPad/iPhone 可以用 Safari 分享菜单里的「添加到主屏幕」，从主屏幕打开就是全屏啦。");
+  }
+});
+let wakeLock = null;
+async function toggleWake() {
+  const btn = $("btn-wake");
+  if (wakeLock) {
+    try { await wakeLock.release(); } catch (e) {}
+    wakeLock = null;
+    btn.classList.remove("on");
+    return;
+  }
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    btn.classList.add("on");
+    wakeLock.addEventListener("release", () => {
+      wakeLock = null;
+      btn.classList.remove("on");
+    });
+  } catch (e) {
+    alert("无法保持屏幕常亮（需要在支持的浏览器中通过 https 打开）。可以在系统设置里把自动锁定时间调长一些。");
+  }
+}
+$("btn-wake").addEventListener("click", toggleWake);
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && $("btn-wake").classList.contains("on") && !wakeLock) {
+    try { wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+  }
+});
+
+/* ================= 设置面板 ================= */
+function openSettings(open) {
+  $("settings").classList.toggle("open", open);
+  $("settings-mask").classList.toggle("open", open);
+}
+$("btn-settings").addEventListener("click", () => openSettings(true));
+$("settings-mask").addEventListener("click", () => openSettings(false));
+
+$("set-dim").value = S.dim;
+$("set-warm").value = S.warm;
+$("set-night").checked = S.night;
+$("set-voice").checked = S.voice;
+$("set-interval").value = String(S.interval);
+
+$("set-dim").addEventListener("input", (e) => { S.dim = +e.target.value; applyFilters(); saveSettings(); });
+$("set-warm").addEventListener("input", (e) => { S.warm = +e.target.value; applyFilters(); saveSettings(); });
+$("set-night").addEventListener("change", (e) => { S.night = e.target.checked; applyFilters(); saveSettings(); });
+$("set-voice").addEventListener("change", (e) => { S.voice = e.target.checked; saveSettings(); });
+$("set-interval").addEventListener("change", (e) => {
+  S.interval = +e.target.value;
+  saveSettings();
+  if (breakTimer.on) armBreak();
+});
+
+applyFilters();
+</script>
+</body>
+</html>
